@@ -7,7 +7,12 @@ import {
   Utensils,
 } from "lucide-react";
 
-export const API = "/api";
+const rawApiBase = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+export const API = rawApiBase
+  ? rawApiBase.endsWith("/api")
+    ? rawApiBase
+    : `${rawApiBase}/api`
+  : "/api";
 export const ACCOUNTS_KEY = "vidyasarthi_accounts";
 export const BLOCK_OPTIONS = ["Namkum", "Kanke", "Ratu", "Bero", "Ormanjhi"];
 
