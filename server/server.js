@@ -158,51 +158,16 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 
-let issues = [
-  {
-    id: "VS-101",
-    title: "Classroom / roof safety",
-    category: "Classroom / Roof Safety",
-    priority: "High",
-    status: "Sent to DEO",
-    block: "Namkum",
-    school: "Govt Middle School Namkum",
-    studentsAffected: 78,
-    daysLeft: 7,
-    routedToAuthority: "DEO Ranchi South (A. K. Mishra)",
-    sentToDeo: true,
-  },
-  {
-    id: "VS-102",
-    title: "Teacher absence",
-    category: "Teacher Absence",
-    priority: "High",
-    status: "Sent to DEO",
-    block: "Ratu",
-    school: "BIT Mesra High School",
-    studentsAffected: 87,
-    daysLeft: 7,
-    routedToAuthority: "DEO Ranchi West (N. Kerketta)",
-    sentToDeo: true,
-  },
-  {
-    id: "VS-103",
-    title: "Midday meal issue",
-    category: "Midday Meals",
-    priority: "High",
-    status: "Sent to DEO",
-    block: "Namkum",
-    school: "Primary School Hatia",
-    studentsAffected: 101,
-    daysLeft: 7,
-    routedToAuthority: "DEO Ranchi South (A. K. Mishra)",
-    sentToDeo: true,
-  },
-];
-
+let issues = [];
 let orders = [];
+
+const matchIssueKey = (item, key) =>
+  String(item._id || item.id || item.ticket) === String(key);
+
+const matchOrderKey = (item, key) =>
+  String(item._id || item.id || item.orderNo) === String(key);
 
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, blocks: BLOCK_OPTIONS });
@@ -214,8 +179,10 @@ app.get("/api/issues", (req, res) => {
 
 app.post("/api/issues", (req, res) => {
   const block = req.body.block || inferBlockFromSchool(req.body.school || "");
+  const ticket = req.body.ticket || `VS-${Date.now().toString().slice(-4)}`;
   const newIssue = {
-    id: `VS-${Date.now().toString().slice(-4)}`,
+    id: ticket,
+    ticket,
     status: "Pending",
     block,
     routedToAuthority: getDeoForBlock(block),
@@ -227,18 +194,72 @@ app.post("/api/issues", (req, res) => {
   res.status(201).json(newIssue);
 });
 
+app.patch("/api/issues/:key", (req, res) => {
+  const { key } = req.params;
+  let updatedIssue = null;
+  issues = issues.map((item) => {
+    if (matchIssueKey(item, key)) {
+      updatedIssue = { ...item, ...req.body };
+      return updatedIssue;
+    }
+    return item;
+  });
+  if (!updatedIssue) {
+    return res.status(404).json({ error: "Issue not found" });
+  }
+  res.json(updatedIssue);
+});
+
+app.post("/api/issues/:key/reopen", (req, res) => {
+  const { key } = req.params;
+  let reopenedIssue = null;
+  issues = issues.map((item) => {
+    if (matchIssueKey(item, key)) {
+      reopenedIssue = {
+        ...item,
+        status: "Re-opened",
+        reopenReason: req.body?.reason || "Re-opened",
+      };
+      return reopenedIssue;
+    }
+    return item;
+  });
+  if (!reopenedIssue) {
+    return res.status(404).json({ error: "Issue not found" });
+  }
+  res.json(reopenedIssue);
+});
+
 app.get("/api/orders", (req, res) => {
   res.json(orders);
 });
 
 app.post("/api/orders", (req, res) => {
+  const orderNo = req.body.orderNo || `ORD-${Date.now().toString().slice(-4)}`;
   const newOrder = {
-    id: `ORD-${Date.now().toString().slice(-4)}`,
+    id: orderNo,
+    orderNo,
     status: "Issued",
     ...req.body,
   };
   orders.unshift(newOrder);
   res.status(201).json(newOrder);
+});
+
+app.patch("/api/orders/:key", (req, res) => {
+  const { key } = req.params;
+  let updatedOrder = null;
+  orders = orders.map((item) => {
+    if (matchOrderKey(item, key)) {
+      updatedOrder = { ...item, ...req.body };
+      return updatedOrder;
+    }
+    return item;
+  });
+  if (!updatedOrder) {
+    return res.status(404).json({ error: "Order not found" });
+  }
+  res.json(updatedOrder);
 });
 
 app.listen(PORT, () => {
